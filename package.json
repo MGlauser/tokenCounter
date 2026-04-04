@@ -1,0 +1,15 @@
+{
+  "name": "tokencounter",
+  "version": "1.0.0",
+  "description": "Given a starting folder, looks for source code files and provides a token count.",
+  "license": "ISC",
+  "author": "Michael Glauser",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "dependencies": {
+    "js-tiktoken": "^1.0.21"
+  }
+}
