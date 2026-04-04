@@ -9,26 +9,29 @@ const targetDir = process.argv[2];
 
 if (!targetDir) {
   console.error('Usage: node estimate.js <path/to/project>');
-  console.error('Example: node estimate.js ~/projects/my-app');
+  console.error('Example: node estimate.js .');
   process.exit(1);
 }
 
 const fullPath = path.resolve(targetDir);
 
-// Use 'cl100k_base' for GPT-4 / GPT-3.5 style counting
-// Use 'o200k_base' for GPT-4o, o1, etc.
+const models = {
+  'grok-code-fast-1': { name: 'Grok Code Fast 1', context: 256000 },
+  'sonnet':           { name: 'Claude Sonnet (4.6)', context: 1000000 },
+  'qwen3-coder-next': { name: 'Qwen3-Coder-Next', context: 256000 }
+};
+
 const encoder = getEncoding('cl100k_base');
 
 let totalTokens = 0;
 let fileCount = 0;
 
 try {
-  console.log(`Scanning project: ${fullPath}\n`);
+  console.log(`Scanning: ${fullPath}\n`);
 
-  // Real source code only: .ts, .html, .scss
-  // Skip: node_modules, test folders, and test/spec files
+  // Updated: now includes .ts, .js, .html, .scss, .ejs
   const command = `cd "${fullPath}" && git ls-files | ` +
-    `grep -E "\\.(ts|html|js|scss)$" | ` +
+    `grep -E "\\.(ts|js|html|scss|ejs)$" | ` +
     `grep -v "node_modules" | ` +
     `grep -vE "(test|__tests__|spec|tests?\\.)"`;
 
@@ -37,39 +40,59 @@ try {
     .split('\n')
     .filter(Boolean);
 
+  console.log(`Found ${files.length} matching files (.ts, .js, .html, .scss, .ejs). Processing...\n`);
+
   for (const relFile of files) {
     const filePath = path.join(fullPath, relFile);
     
     try {
       const content = fs.readFileSync(filePath, 'utf8');
-      const tokens = encoder.encode(content).length;
-      
-      totalTokens += tokens;
+      totalTokens += encoder.encode(content).length;
       fileCount++;
 
-      // Optional: show progress for large repos
       if (fileCount % 50 === 0) {
-        console.log(`Processed ${fileCount} files...`);
+        process.stdout.write(`Processed ${fileCount} files...\r`);
       }
-    } catch (fileErr) {
-      console.warn(`⚠️  Could not read ${relFile}: ${fileErr.message}`);
+    } catch (err) {
+      console.warn(`⚠️  Could not read: ${relFile}`);
     }
   }
 
-  console.log('\n✅ Scan complete!');
-  console.log(`Files analyzed : ${fileCount}`);
-  console.log(`Total tokens   : ${totalTokens.toLocaleString()}`);
-  
-  // Helpful context
-  console.log(`\nApproximate context usage:`);
-  console.log(`• GPT-4o (128k)     : ${(totalTokens / 128000 * 100).toFixed(1)}% of limit`);
-  console.log(`• GPT-4 (8k/32k)    : ${(totalTokens / 32000 * 100).toFixed(1)}% of limit`);
+  console.log('\n✅ Scan complete!\n');
+  console.log(`Files analyzed     : ${fileCount}`);
+  console.log(`Total tokens       : ${totalTokens.toLocaleString()}\n`);
+
+  console.log('Context usage across your main models:');
+  console.log('──────────────────────────────────────');
+
+  Object.values(models).forEach(model => {
+    const percent = ((totalTokens / model.context) * 100).toFixed(1);
+    const filled = Math.min(Math.floor(percent / 5), 20);
+    const bar = '█'.repeat(filled) + '░'.repeat(20 - filled);
+
+    let warning = '';
+    if (percent > 80) warning = ' ⚠️  VERY HIGH';
+    else if (percent > 60) warning = ' ⚠️  High';
+
+    console.log(
+      `${model.name.padEnd(28)} ${percent.padStart(6)}% ${bar}${warning}`
+    );
+  });
+
+  // Recommendation based on size
+  console.log('\nRecommendation:');
+  if (totalTokens > 200000) {
+    console.log('→ This is a large codebase. Sonnet has the most headroom. Consider splitting context if using Grok or Qwen.');
+  } else if (totalTokens > 100000) {
+    console.log('→ Medium-large codebase. All three models can handle it, but Sonnet is the most comfortable.');
+  } else {
+    console.log('→ Nice compact codebase. Should fit easily in any of your models.');
+  }
 
 } catch (err) {
-  console.error('\n❌ Error during scan:');
-  console.error(err.message);
+  console.error('\n❌ Error:', err.message);
   if (err.message.includes('git')) {
-    console.error('Make sure you are pointing to a valid git repository.');
+    console.error('Make sure the folder is a valid git repository.');
   }
   process.exit(1);
 }
