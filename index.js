@@ -8,7 +8,7 @@ import { getEncoding } from 'js-tiktoken';
 const targetDir = process.argv[2];
 
 if (!targetDir) {
-  console.error('Usage: node estimate.js <path/to/project>');
+  console.error('Usage: node index.js <path/to/project>');
   process.exit(1);
 }
 
